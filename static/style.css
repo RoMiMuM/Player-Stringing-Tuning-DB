@@ -1,6 +1,6 @@
 :root {
-  --accent: #0e7c3a;
-  --accent-dark: #0a5c2c;
+  --accent: #1565c0;
+  --accent-dark: #0d47a1;
   --bg: #f4f6f5;
   --card: #ffffff;
   --border: #dde3e0;
@@ -59,7 +59,7 @@ body {
   background: #fbfdfc;
 }
 .spieler-liste li:hover { border-color: var(--accent); }
-.spieler-liste li.active { background: #e7f4ec; border-color: var(--accent); }
+.spieler-liste li.active { background: #e3eefb; border-color: var(--accent); }
 .spieler-liste .name { font-weight: 600; }
 .spieler-liste .sub { font-size: 12px; color: var(--muted); }
 
@@ -123,7 +123,7 @@ th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: upp
 }
 .tag.phase-basis { background: #eceff1; color: #455a64; }
 .tag.phase-vor_tuning { background: #fff3e0; color: #e65100; }
-.tag.phase-nach_tuning { background: #e7f4ec; color: var(--accent-dark); }
+.tag.phase-nach_tuning { background: #e3eefb; color: var(--accent-dark); }
 
 .racket-item, .row-item {
   border: 1px solid var(--border);
