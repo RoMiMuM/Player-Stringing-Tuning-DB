@@ -18,6 +18,37 @@ CREATE TABLE IF NOT EXISTS spieler (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS adresskategorie (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS telefonkategorie (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS adresse (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    spieler_id INTEGER NOT NULL REFERENCES spieler(id) ON DELETE CASCADE,
+    kategorie_id INTEGER REFERENCES adresskategorie(id) ON DELETE SET NULL,
+    strasse TEXT NOT NULL DEFAULT '',
+    plz TEXT NOT NULL DEFAULT '',
+    ort TEXT NOT NULL DEFAULT '',
+    notiz TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS telefon (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    spieler_id INTEGER NOT NULL REFERENCES spieler(id) ON DELETE CASCADE,
+    kategorie_id INTEGER REFERENCES telefonkategorie(id) ON DELETE SET NULL,
+    nummer TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS racket (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     spieler_id INTEGER NOT NULL REFERENCES spieler(id) ON DELETE CASCADE,
@@ -71,6 +102,8 @@ CREATE TABLE IF NOT EXISTS messung (
 CREATE INDEX IF NOT EXISTS idx_racket_spieler ON racket(spieler_id);
 CREATE INDEX IF NOT EXISTS idx_besaitung_racket ON besaitung(racket_id);
 CREATE INDEX IF NOT EXISTS idx_messung_racket ON messung(racket_id);
+CREATE INDEX IF NOT EXISTS idx_adresse_spieler ON adresse(spieler_id);
+CREATE INDEX IF NOT EXISTS idx_telefon_spieler ON telefon(spieler_id);
 """
 
 
@@ -84,3 +117,28 @@ def connect():
 def init():
     with connect() as conn:
         conn.executescript(SCHEMA)
+        conn.execute("INSERT OR IGNORE INTO adresskategorie (name) VALUES ('Privat'), ('Arbeit')")
+        conn.execute("INSERT OR IGNORE INTO telefonkategorie (name) VALUES ('Privat'), ('Arbeit'), ('Mobil')")
+        for row in conn.execute("SELECT id, adresse, telefon FROM spieler").fetchall():
+            sid = row["id"]
+            if row["adresse"].strip() and not conn.execute(
+                "SELECT 1 FROM adresse WHERE spieler_id = ?", (sid,)
+            ).fetchone():
+                kid = conn.execute(
+                    "SELECT id FROM adresskategorie WHERE lower(name) = 'privat'"
+                ).fetchone()
+                conn.execute(
+                    "INSERT INTO adresse (spieler_id, kategorie_id, strasse) VALUES (?, ?, ?)",
+                    (sid, kid["id"] if kid else None, row["adresse"].strip()),
+                )
+            if row["telefon"].strip() and not conn.execute(
+                "SELECT 1 FROM telefon WHERE spieler_id = ?", (sid,)
+            ).fetchone():
+                kid = conn.execute(
+                    "SELECT id FROM telefonkategorie WHERE lower(name) = 'privat'"
+                ).fetchone()
+                conn.execute(
+                    "INSERT INTO telefon (spieler_id, kategorie_id, nummer) VALUES (?, ?, ?)",
+                    (sid, kid["id"] if kid else None, row["telefon"].strip()),
+                )
+        conn.commit()

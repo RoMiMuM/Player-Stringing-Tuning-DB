@@ -55,7 +55,7 @@ def main():
             sys.exit(1)
 
         st, stats = req("GET", "/api/stats")
-        check("Stats initial leer", st == 200 and stats == {"spieler": 0, "rackets": 0, "besaitungen": 0, "messungen": 0})
+        check("Stats initial leer", st == 200 and all(stats.get(k) == 0 for k in ("spieler", "rackets", "besaitungen", "messungen", "adressen", "telefonnummern")))
 
         st, s = req("POST", "/api/spieler", {
             "name": "Mustermann", "vorname": "Max",
@@ -149,6 +149,61 @@ def main():
         })
         check("Spieler aktualisieren", st == 200 and s["telefon"] == "+49 30 9876543" and "Discord" in s["social_media"])
 
+        # ---------- Kategorien, Adressen, Telefonnummern ----------
+        st, k = req("POST", "/api/kategorien/adressen", {"name": "Freundin"})
+        check("Adresskategorie anlegen", st == 201 and k["name"] == "Freundin")
+        st, _ = req("POST", "/api/kategorien/adressen", {"name": "Freundin"})
+        check("Doppelte Kategorie abgelehnt (400)", st == 400)
+        st, ks = req("GET", "/api/kategorien/adressen")
+        check("Adresskategorien inkl. Defaults", st == 200 and {x["name"] for x in ks} >= {"Privat", "Arbeit", "Freundin"})
+        kat = {x["name"]: x["id"] for x in ks}
+        st, kt = req("POST", "/api/kategorien/telefon", {"name": "Zentrale"})
+        check("Telefonkategorie anlegen", st == 201 and kt["name"] == "Zentrale")
+        st, kts = req("GET", "/api/kategorien/telefon")
+        kat_t = {x["name"]: x["id"] for x in kts}
+        check("Telefonkategorien inkl. Defaults", {x["name"] for x in kts} >= {"Privat", "Arbeit", "Mobil", "Zentrale"})
+
+        st, a1 = req("POST", f"/api/spieler/{sid}/adressen", {
+            "kategorie_id": kat["Privat"], "strasse": "Sebringstr. 1", "plz": "12345",
+            "ort": "Frankhausen", "notiz": "Haustür links"})
+        check("Adresse anlegen (Kategorie Privat)", st == 201 and a1["kategorie"] == "Privat")
+        aid1 = a1["id"]
+        req("POST", f"/api/spieler/{sid}/adressen", {"kategorie_id": kat["Arbeit"], "strasse": "Zehntstr. 43", "plz": "66667", "ort": "Feldbach"})
+        req("POST", f"/api/spieler/{sid}/adressen", {"kategorie_id": kat["Freundin"], "strasse": "Gelbweg 3B", "plz": "66667", "ort": "Feldbach"})
+        st, bad = req("POST", f"/api/spieler/{sid}/adressen", {"strasse": "", "plz": "", "ort": ""})
+        check("Leere Adresse abgelehnt (400)", st == 400)
+        st, bad = req("POST", f"/api/spieler/{sid}/adressen", {"strasse": "X-Weg 1", "kategorie_id": 9999})
+        check("Unbekannte Kategorie abgelehnt (400)", st == 400)
+
+        st, t1 = req("POST", f"/api/spieler/{sid}/telefon", {"kategorie_id": kat_t["Privat"], "nummer": "0170 111"})
+        req("POST", f"/api/spieler/{sid}/telefon", {"kategorie_id": kat_t["Arbeit"], "nummer": "030 222"})
+        st, t3 = req("POST", f"/api/spieler/{sid}/telefon", {"kategorie_id": kat_t["Zentrale"], "nummer": "030 333"})
+        check("Telefonnummern anlegen", st == 201 and t1["kategorie"] == "Privat")
+        tid3 = t3["id"]
+        st, bad = req("POST", f"/api/spieler/{sid}/telefon", {"nummer": ""})
+        check("Telefon ohne Nummer abgelehnt (400)", st == 400)
+
+        st, liste = req("GET", "/api/spieler")
+        s0 = next(x for x in liste if x["id"] == sid)
+        check("Liste: erste Tel = Privat", s0["telefonnummern"][0]["kategorie"] == "Privat" and s0["telefonnummern"][0]["nummer"] == "0170 111")
+        check("Liste: 3 Adressen", len(s0["adressen"]) == 3)
+        st, s = req("GET", f"/api/spieler/{sid}")
+        check("Detail: Adressen + Telefon mit Kategorie", len(s["adressen"]) == 3 and len(s["telefonnummern"]) == 3 and s["telefonnummern"][0]["kategorie"] == "Privat")
+
+        st, a1u = req("PUT", f"/api/adressen/{aid1}", {"kategorie_id": kat["Arbeit"], "strasse": "Sebringstr. 1a", "plz": "12345", "ort": "Frankhausen", "notiz": "neu"})
+        check("Adresse aktualisieren", st == 200 and a1u["strasse"] == "Sebringstr. 1a" and a1u["kategorie"] == "Arbeit")
+        st, _ = req("DELETE", f"/api/telefon/{tid3}")
+        check("Telefonnummer löschen", st == 200)
+        st, s = req("GET", f"/api/spieler/{sid}")
+        check("Nach Löschen 2 Telefonnummern", len(s["telefonnummern"]) == 2)
+
+        st, _ = req("DELETE", f"/api/kategorien/adressen/{kat['Freundin']}")
+        check("Kategorie löschen (SET NULL)", st == 200)
+        st, s = req("GET", f"/api/spieler/{sid}")
+        check("Adresse ohne Kategorie nach Löschen", any(a["kategorie"] is None and a["strasse"] == "Gelbweg 3B" for a in s["adressen"]))
+        st, ku = req("PUT", f"/api/kategorien/adressen/{kat['Arbeit']}", {"name": "Büro"})
+        check("Kategorie umbenennen", st == 200 and ku["name"] == "Büro")
+
         st, _ = req("DELETE", f"/api/messungen/{mid_vor}")
         check("Messung löschen", st == 200)
         st, r = req("GET", f"/api/rackets/{rid}")
@@ -162,7 +217,7 @@ def main():
         st, r = req("GET", f"/api/rackets/{rid}")
         check("Racket nach Kaskade weg (404)", st == 404)
         st, stats = req("GET", "/api/stats")
-        check("Stats nach Kaskade leer", stats == {"spieler": 0, "rackets": 0, "besaitungen": 0, "messungen": 0})
+        check("Stats nach Kaskade leer", all(stats.get(k) == 0 for k in ("spieler", "rackets", "besaitungen", "messungen", "adressen", "telefonnummern")))
 
         with urllib.request.urlopen(BASE + "/") as resp:
             html = resp.read().decode()

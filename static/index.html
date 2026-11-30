@@ -16,7 +16,10 @@
     <aside class="sidebar">
       <div class="sidebar-head">
         <h2>Spieler</h2>
-        <button class="btn primary" onclick="showSpielerForm()">+ Neuer Spieler</button>
+        <div class="head-btns">
+          <button class="btn small" onclick="showKategorien()">Kategorien</button>
+          <button class="btn primary" onclick="showSpielerForm()">+ Neuer Spieler</button>
+        </div>
       </div>
       <input id="search" type="search" placeholder="Suchen (Name, E-Mail) …" oninput="loadSpieler(this.value)">
       <ul id="spieler-liste" class="spieler-liste"></ul>

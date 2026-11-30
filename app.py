@@ -6,6 +6,7 @@ Umgebung: PORT (Standard 8000), RACKET_DB (Pfad zur SQLite-Datei)
 """
 import json
 import re
+import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -46,6 +47,16 @@ def opt_num(body, key):
         return None
     try:
         return float(value)
+    except (TypeError, ValueError):
+        raise ApiError(400, f"Feld '{key}' muss eine Zahl sein")
+
+
+def opt_int(body, key):
+    value = body.get(key)
+    if value is None or value == "":
+        return None
+    try:
+        return int(value)
     except (TypeError, ValueError):
         raise ApiError(400, f"Feld '{key}' muss eine Zahl sein")
 
@@ -95,6 +106,28 @@ def decode_messung(row):
     return row
 
 
+def attach_kontakte(conn, spieler):
+    sid = spieler["id"]
+    spieler["adressen"] = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT a.*, k.name AS kategorie FROM adresse a "
+            "LEFT JOIN adresskategorie k ON k.id = a.kategorie_id "
+            "WHERE a.spieler_id = ? ORDER BY a.id",
+            (sid,),
+        ).fetchall()
+    ]
+    spieler["telefonnummern"] = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT t.*, k.name AS kategorie FROM telefon t "
+            "LEFT JOIN telefonkategorie k ON k.id = t.kategorie_id "
+            "WHERE t.spieler_id = ? ORDER BY (lower(k.name) = 'privat') DESC, t.id",
+            (sid,),
+        ).fetchall()
+    ]
+
+
 # ---------- Spieler ----------
 
 def list_spieler(conn, match, query, body):
@@ -111,7 +144,10 @@ def list_spieler(conn, match, query, body):
         params = [like, like, like]
     sql += " ORDER BY s.name COLLATE NOCASE, s.vorname COLLATE NOCASE"
     rows = conn.execute(sql, params).fetchall()
-    return 200, [decode_social_media(r) for r in rows]
+    result = [decode_social_media(r) for r in rows]
+    for s in result:
+        attach_kontakte(conn, s)
+    return 200, result
 
 
 def create_spieler(conn, match, query, body):
@@ -147,6 +183,7 @@ def get_spieler_by_id(conn, spieler_id):
             "SELECT * FROM racket WHERE spieler_id = ? ORDER BY id", (spieler_id,)
         ).fetchall()
     ]
+    attach_kontakte(conn, spieler)
     return spieler
 
 
@@ -156,7 +193,7 @@ def get_spieler(conn, match, query, body):
 
 def update_spieler(conn, match, query, body):
     spieler_id = int(match.group(1))
-    get_spieler_by_id(conn, spieler_id)
+    current = get_spieler_by_id(conn, spieler_id)
     social = json.dumps(parse_social_media(body), ensure_ascii=False)
     conn.execute(
         """UPDATE spieler SET name = ?, vorname = ?, adresse = ?, telefon = ?,
@@ -164,8 +201,8 @@ def update_spieler(conn, match, query, body):
         (
             opt_str(body, "name") or "Unbenannt",
             opt_str(body, "vorname"),
-            opt_str(body, "adresse"),
-            opt_str(body, "telefon"),
+            opt_str(body, "adresse") if "adresse" in body else current["adresse"],
+            opt_str(body, "telefon") if "telefon" in body else current["telefon"],
             opt_str(body, "email"),
             social,
             opt_str(body, "bemerkungen"),
@@ -426,6 +463,205 @@ def delete_messung(conn, match, query, body):
     return 200, {"ok": True, "id": messung_id}
 
 
+# ---------- Kategorien (Adressen / Telefon) ----------
+
+def _kategorie_table(match):
+    return "adresskategorie" if match.group(1) == "adressen" else "telefonkategorie"
+
+
+def list_kategorien(conn, match, query, body):
+    table = _kategorie_table(match)
+    rows = conn.execute(f"SELECT * FROM {table} ORDER BY name COLLATE NOCASE").fetchall()
+    return 200, [dict(r) for r in rows]
+
+
+def get_kategorie(conn, table, kategorie_id):
+    row = conn.execute(f"SELECT * FROM {table} WHERE id = ?", (kategorie_id,)).fetchone()
+    if row is None:
+        raise ApiError(404, "Kategorie nicht gefunden")
+    return dict(row)
+
+
+def create_kategorie(conn, match, query, body):
+    table = _kategorie_table(match)
+    name = opt_str(body, "name")
+    if not name:
+        raise ApiError(400, "Name der Kategorie ist erforderlich")
+    try:
+        cur = conn.execute(f"INSERT INTO {table} (name) VALUES (?)", (name,))
+    except sqlite3.IntegrityError:
+        raise ApiError(400, f"Kategorie '{name}' existiert bereits")
+    conn.commit()
+    return 201, get_kategorie(conn, table, cur.lastrowid)
+
+
+def update_kategorie(conn, match, query, body):
+    table = _kategorie_table(match)
+    kid = int(match.group(2))
+    get_kategorie(conn, table, kid)
+    name = opt_str(body, "name")
+    if not name:
+        raise ApiError(400, "Name der Kategorie ist erforderlich")
+    try:
+        conn.execute(f"UPDATE {table} SET name = ? WHERE id = ?", (name, kid))
+    except sqlite3.IntegrityError:
+        raise ApiError(400, f"Kategorie '{name}' existiert bereits")
+    conn.commit()
+    return 200, get_kategorie(conn, table, kid)
+
+
+def delete_kategorie(conn, match, query, body):
+    table = _kategorie_table(match)
+    kid = int(match.group(2))
+    get_kategorie(conn, table, kid)
+    conn.execute(f"DELETE FROM {table} WHERE id = ?", (kid,))
+    conn.commit()
+    return 200, {"ok": True, "id": kid}
+
+
+# ---------- Adressen (1..n pro Spieler) ----------
+
+def adresse_row(conn, adresse_id):
+    row = conn.execute(
+        "SELECT a.*, k.name AS kategorie FROM adresse a "
+        "LEFT JOIN adresskategorie k ON k.id = a.kategorie_id WHERE a.id = ?",
+        (adresse_id,),
+    ).fetchone()
+    if row is None:
+        raise ApiError(404, "Adresse nicht gefunden")
+    return dict(row)
+
+
+def _check_kategorie(conn, table, kategorie_id):
+    if kategorie_id is None:
+        return
+    if not conn.execute(f"SELECT 1 FROM {table} WHERE id = ?", (kategorie_id,)).fetchone():
+        raise ApiError(400, "Unbekannte Kategorie")
+
+
+def adresse_values(body):
+    kategorie_id = opt_int(body, "kategorie_id")
+    strasse = opt_str(body, "strasse")
+    plz = opt_str(body, "plz")
+    ort = opt_str(body, "ort")
+    notiz = opt_str(body, "notiz")
+    if not (strasse or plz or ort):
+        raise ApiError(400, "Adresse darf nicht leer sein (Straße, PLZ oder Ort angeben)")
+    return kategorie_id, strasse, plz, ort, notiz
+
+
+def list_adressen(conn, match, query, body):
+    sid = int(match.group(1))
+    get_spieler_by_id(conn, sid)
+    rows = conn.execute(
+        "SELECT a.*, k.name AS kategorie FROM adresse a "
+        "LEFT JOIN adresskategorie k ON k.id = a.kategorie_id WHERE a.spieler_id = ? ORDER BY a.id",
+        (sid,),
+    ).fetchall()
+    return 200, [dict(r) for r in rows]
+
+
+def create_adresse(conn, match, query, body):
+    sid = int(match.group(1))
+    get_spieler_by_id(conn, sid)
+    kategorie_id, strasse, plz, ort, notiz = adresse_values(body)
+    _check_kategorie(conn, "adresskategorie", kategorie_id)
+    cur = conn.execute(
+        "INSERT INTO adresse (spieler_id, kategorie_id, strasse, plz, ort, notiz) VALUES (?, ?, ?, ?, ?, ?)",
+        (sid, kategorie_id, strasse, plz, ort, notiz),
+    )
+    conn.commit()
+    return 201, adresse_row(conn, cur.lastrowid)
+
+
+def update_adresse(conn, match, query, body):
+    aid = int(match.group(1))
+    adresse_row(conn, aid)
+    kategorie_id, strasse, plz, ort, notiz = adresse_values(body)
+    _check_kategorie(conn, "adresskategorie", kategorie_id)
+    conn.execute(
+        "UPDATE adresse SET kategorie_id = ?, strasse = ?, plz = ?, ort = ?, notiz = ? WHERE id = ?",
+        (kategorie_id, strasse, plz, ort, notiz, aid),
+    )
+    conn.commit()
+    return 200, adresse_row(conn, aid)
+
+
+def delete_adresse(conn, match, query, body):
+    aid = int(match.group(1))
+    adresse_row(conn, aid)
+    conn.execute("DELETE FROM adresse WHERE id = ?", (aid,))
+    conn.commit()
+    return 200, {"ok": True, "id": aid}
+
+
+# ---------- Telefonnummern (1..n pro Spieler) ----------
+
+def telefon_row(conn, telefon_id):
+    row = conn.execute(
+        "SELECT t.*, k.name AS kategorie FROM telefon t "
+        "LEFT JOIN telefonkategorie k ON k.id = t.kategorie_id WHERE t.id = ?",
+        (telefon_id,),
+    ).fetchone()
+    if row is None:
+        raise ApiError(404, "Telefonnummer nicht gefunden")
+    return dict(row)
+
+
+def telefon_values(body):
+    kategorie_id = opt_int(body, "kategorie_id")
+    nummer = opt_str(body, "nummer")
+    if not nummer:
+        raise ApiError(400, "Telefonnummer ist erforderlich")
+    return kategorie_id, nummer
+
+
+def list_telefon(conn, match, query, body):
+    sid = int(match.group(1))
+    get_spieler_by_id(conn, sid)
+    rows = conn.execute(
+        "SELECT t.*, k.name AS kategorie FROM telefon t "
+        "LEFT JOIN telefonkategorie k ON k.id = t.kategorie_id WHERE t.spieler_id = ? "
+        "ORDER BY (lower(k.name) = 'privat') DESC, t.id",
+        (sid,),
+    ).fetchall()
+    return 200, [dict(r) for r in rows]
+
+
+def create_telefon(conn, match, query, body):
+    sid = int(match.group(1))
+    get_spieler_by_id(conn, sid)
+    kategorie_id, nummer = telefon_values(body)
+    _check_kategorie(conn, "telefonkategorie", kategorie_id)
+    cur = conn.execute(
+        "INSERT INTO telefon (spieler_id, kategorie_id, nummer) VALUES (?, ?, ?)",
+        (sid, kategorie_id, nummer),
+    )
+    conn.commit()
+    return 201, telefon_row(conn, cur.lastrowid)
+
+
+def update_telefon(conn, match, query, body):
+    tid = int(match.group(1))
+    telefon_row(conn, tid)
+    kategorie_id, nummer = telefon_values(body)
+    _check_kategorie(conn, "telefonkategorie", kategorie_id)
+    conn.execute(
+        "UPDATE telefon SET kategorie_id = ?, nummer = ? WHERE id = ?",
+        (kategorie_id, nummer, tid),
+    )
+    conn.commit()
+    return 200, telefon_row(conn, tid)
+
+
+def delete_telefon(conn, match, query, body):
+    tid = int(match.group(1))
+    telefon_row(conn, tid)
+    conn.execute("DELETE FROM telefon WHERE id = ?", (tid,))
+    conn.commit()
+    return 200, {"ok": True, "id": tid}
+
+
 # ---------- Statistik ----------
 
 def stats(conn, match, query, body):
@@ -437,6 +673,8 @@ def stats(conn, match, query, body):
         "rackets": count("racket"),
         "besaitungen": count("besaitung"),
         "messungen": count("messung"),
+        "adressen": count("adresse"),
+        "telefonnummern": count("telefon"),
     }
 
 
@@ -459,6 +697,18 @@ ROUTES = [
     ("POST", r"^/api/rackets/(\d+)/messungen$", create_messung),
     ("PUT", r"^/api/messungen/(\d+)$", update_messung),
     ("DELETE", r"^/api/messungen/(\d+)$", delete_messung),
+    ("GET", r"^/api/kategorien/(adressen|telefon)$", list_kategorien),
+    ("POST", r"^/api/kategorien/(adressen|telefon)$", create_kategorie),
+    ("PUT", r"^/api/kategorien/(adressen|telefon)/(\d+)$", update_kategorie),
+    ("DELETE", r"^/api/kategorien/(adressen|telefon)/(\d+)$", delete_kategorie),
+    ("GET", r"^/api/spieler/(\d+)/adressen$", list_adressen),
+    ("POST", r"^/api/spieler/(\d+)/adressen$", create_adresse),
+    ("PUT", r"^/api/adressen/(\d+)$", update_adresse),
+    ("DELETE", r"^/api/adressen/(\d+)$", delete_adresse),
+    ("GET", r"^/api/spieler/(\d+)/telefon$", list_telefon),
+    ("POST", r"^/api/spieler/(\d+)/telefon$", create_telefon),
+    ("PUT", r"^/api/telefon/(\d+)$", update_telefon),
+    ("DELETE", r"^/api/telefon/(\d+)$", delete_telefon),
     ("GET", r"^/api/stats$", stats),
 ]
 

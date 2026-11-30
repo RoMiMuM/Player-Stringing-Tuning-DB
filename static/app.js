@@ -9,7 +9,7 @@ const PHASE_LABELS = {
   nach_tuning: "Nach Tuning"
 };
 
-const cache = { spieler: [], spielerDetail: null, racket: null };
+const cache = { spieler: [], spielerDetail: null, racket: null, kategorien: { adressen: [], telefon: [] } };
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({
@@ -43,6 +43,11 @@ function num(id) {
   return v === "" ? null : parseFloat(v);
 }
 
+function intOrNull(id) {
+  const v = document.getElementById(id).value.trim();
+  return v === "" ? null : parseInt(v, 10);
+}
+
 function str(id) {
   return document.getElementById(id).value.trim();
 }
@@ -55,8 +60,16 @@ async function loadStats() {
   try {
     const s = await api("GET", "/api/stats");
     document.getElementById("stats").textContent =
-      `${s.spieler} Spieler · ${s.rackets} Rackets · ${s.besaitungen} Besaitungen · ${s.messungen} Messungen`;
+      `${s.spieler} Spieler · ${s.adressen || 0} Adressen · ${s.telefonnummern || 0} Tel. · ${s.rackets} Rackets · ${s.besaitungen} Besaitungen · ${s.messungen} Messungen`;
   } catch (e) { /* ignorieren */ }
+}
+
+async function loadKategorien() {
+  const [a, t] = await Promise.all([
+    api("GET", "/api/kategorien/adressen"),
+    api("GET", "/api/kategorien/telefon")
+  ]);
+  cache.kategorien = { adressen: a, telefon: t };
 }
 
 async function loadSpieler(q = "") {
@@ -65,18 +78,119 @@ async function loadSpieler(q = "") {
   loadStats();
 }
 
+function firstTelefon(s) { return (s.telefonnummern || [])[0] || null; }
+function firstAdresse(s) { return (s.adressen || [])[0] || null; }
+function addrText(a) { return [a.strasse, a.plz, a.ort].filter(Boolean).join(", "); }
+
 function renderSpielerList() {
   const ul = document.getElementById("spieler-liste");
   if (!cache.spieler.length) {
     ul.innerHTML = '<li class="empty">Noch keine Spieler angelegt.</li>';
     return;
   }
-  ul.innerHTML = cache.spieler.map(s => `
-    <li class="${cache.spielerDetail && cache.spielerDetail.id === s.id ? "active" : ""}"
-        onclick="openSpieler(${s.id})">
-      <div class="name">${esc(s.vorname)} ${esc(s.name)}</div>
-      <div class="sub">${esc(s.email || s.telefon || "")} · ${s.racket_anzahl} Racket(s)</div>
-    </li>`).join("");
+  ul.innerHTML = cache.spieler.map(s => {
+    const t = firstTelefon(s);
+    const a = firstAdresse(s);
+    const active = cache.spielerDetail && cache.spielerDetail.id === s.id ? "active" : "";
+    const telMain = t
+      ? `<span class="pl-phone" title="Klicken: weitere Telefonnummern ein-/ausblenden" onclick="event.stopPropagation();toggleSub('tel',${s.id})">📞 ${esc(t.nummer)} <span class="tag">${esc(t.kategorie || "—")}</span></span>`
+      : `<span class="pl-phone empty">keine Tel.</span>`;
+    const adrMain = a
+      ? `<span class="pl-addr">${esc(addrText(a))} <span class="tag">${esc(a.kategorie || "—")}</span>${a.notiz ? ` <span class="note-icon" title="Notiz öffnen" onclick="event.stopPropagation();showNotiz(${s.id},${a.id})">📝</span>` : ""}</span>`
+      : `<span class="pl-addr empty">keine Adresse</span>`;
+    const subAddr = (s.adressen || []).slice(1).map(x => `
+      <div class="pl-subrow">${esc(addrText(x))} <span class="tag">${esc(x.kategorie || "—")}</span>${x.notiz ? ` <span class="note-icon" title="Notiz öffnen" onclick="event.stopPropagation();showNotiz(${s.id},${x.id})">📝</span>` : ""}</div>`
+    ).join("") || '<div class="pl-subrow muted">keine weiteren Adressen</div>';
+    const subTel = (s.telefonnummern || []).slice(1).map(x => `
+      <div class="pl-subrow">📞 ${esc(x.nummer)} <span class="tag">${esc(x.kategorie || "—")}</span></div>`
+    ).join("") || '<div class="pl-subrow muted">keine weiteren Telefonnummern</div>';
+    return `
+    <li class="${active} spieler-item">
+      <div class="pl-row">
+        <span class="pl-name" title="Klicken: weitere Adressen ein-/ausblenden" onclick="toggleSub('addr',${s.id})">${esc(s.vorname)} ${esc(s.name)} ▾</span>
+        ${telMain}
+        ${adrMain}
+        <button class="btn small" title="Details &amp; Rackets öffnen" onclick="event.stopPropagation();openSpieler(${s.id})">›</button>
+      </div>
+      <div class="pl-sub hidden" id="sub-addr-${s.id}">${subAddr}</div>
+      <div class="pl-sub hidden" id="sub-tel-${s.id}">${subTel}</div>
+    </li>`;
+  }).join("");
+}
+
+function toggleSub(kind, id) {
+  const el = document.getElementById(`sub-${kind}-${id}`);
+  if (el) el.classList.toggle("hidden");
+}
+
+function showNotiz(spielerId, adresseId) {
+  const s = cache.spieler.find(x => x.id === spielerId)
+    || (cache.spielerDetail && cache.spielerDetail.id === spielerId ? cache.spielerDetail : null);
+  const a = (s?.adressen || []).find(x => x.id === adresseId) || firstAdresse(s);
+  openModal("Notiz", `
+    <div class="tuning-note" style="background:#eef4fb;border-color:#c9dcf5">${esc(a?.notiz || "")}</div>
+    <div class="modal-actions"><button class="btn primary" onclick="closeModal()">Schließen</button></div>
+  `);
+}
+
+// ---------- Kategorien pflegen ----------
+
+async function showKategorien() {
+  try {
+    await loadKategorien();
+    renderKategorien();
+  } catch (e) { alertError(e); }
+}
+
+function renderKategorien() {
+  const main = document.getElementById("main");
+  const card = (titel, kind, items) => `
+    <div class="card">
+      <div class="card-head"><h3>${titel} (${items.length})</h3></div>
+      <div class="kat-row">
+        <input id="new-kat-${kind}" placeholder="Neue Kategorie …">
+        <button class="btn primary small" onclick="addKategorie('${kind}')">+ Hinzufügen</button>
+      </div>
+      ${items.map(k => `
+        <div class="kat-row">
+          <input id="kat-${kind}-${k.id}" value="${esc(k.name)}">
+          <button class="btn small" onclick="saveKategorie('${kind}', ${k.id})">Speichern</button>
+          <button class="btn small danger" onclick="deleteKategorie('${kind}', ${k.id})">✕</button>
+        </div>`).join("") || '<p class="empty">Noch keine Kategorien.</p>'}
+    </div>`;
+  main.innerHTML = `<h2>Kategorien pflegen</h2>`
+    + card("Adresskategorien", "adressen", cache.kategorien.adressen)
+    + card("Telefonkategorien", "telefon", cache.kategorien.telefon);
+}
+
+async function addKategorie(kind) {
+  const name = str("new-kat-" + kind);
+  if (!name) return alert("Bitte einen Namen eingeben.");
+  try {
+    await api("POST", `/api/kategorien/${kind}`, { name });
+    await loadKategorien();
+    renderKategorien();
+  } catch (e) { alertError(e); }
+}
+
+async function saveKategorie(kind, id) {
+  const name = str(`kat-${kind}-${id}`);
+  if (!name) return alert("Bitte einen Namen eingeben.");
+  try {
+    await api("PUT", `/api/kategorien/${kind}/${id}`, { name });
+    await loadKategorien();
+    renderKategorien();
+  } catch (e) { alertError(e); }
+}
+
+async function deleteKategorie(kind, id) {
+  if (!confirm("Kategorie löschen? Zugeordnete Adressen/Telefonnummern verlieren dadurch die Kategorie.")) return;
+  try {
+    await api("DELETE", `/api/kategorien/${kind}/${id}`);
+    await loadKategorien();
+    renderKategorien();
+    await loadSpieler(document.getElementById("search").value);
+  } catch (e) { alertError(e); }
 }
 
 // ---------- Spieler ----------
@@ -95,14 +209,13 @@ function showSpielerForm(spieler) {
     <div class="grid">
       <label>Nachname *<input id="f-name" value="${esc(spieler?.name || "")}"></label>
       <label>Vorname<input id="f-vorname" value="${esc(spieler?.vorname || "")}"></label>
-      <label class="wide">Adresse<textarea id="f-adresse">${esc(spieler?.adresse || "")}</textarea></label>
-      <label>Telefon<input id="f-telefon" value="${esc(spieler?.telefon || "")}"></label>
       <label>E-Mail<input id="f-email" type="email" value="${esc(spieler?.email || "")}"></label>
       <label class="wide">Social Media
         <div class="checks">${socialCheckboxes(spieler?.social_media || [])}</div>
       </label>
       <label class="wide">Bemerkungen<textarea id="f-bemerkungen">${esc(spieler?.bemerkungen || "")}</textarea></label>
     </div>
+    <p class="section-note">Adressen und Telefonnummern (jeweils mit Kategorie) werden in der Detailansicht des Spielers gepflegt.</p>
     <div class="modal-actions">
       <button class="btn" onclick="closeModal()">Abbrechen</button>
       <button class="btn primary" onclick="saveSpieler(${isEdit ? spieler.id : "null"})">Speichern</button>
@@ -115,8 +228,8 @@ async function saveSpieler(id) {
   const andere = str("f-social-andere");
   if (andere) social.push(...andere.split(",").map(s => s.trim()).filter(Boolean));
   const body = {
-    name: str("f-name"), vorname: str("f-vorname"), adresse: str("f-adresse"),
-    telefon: str("f-telefon"), email: str("f-email"), social_media: social,
+    name: str("f-name"), vorname: str("f-vorname"),
+    email: str("f-email"), social_media: social,
     bemerkungen: str("f-bemerkungen")
   };
   if (!body.name) return alert("Bitte einen Nachnamen angeben.");
@@ -151,12 +264,57 @@ function renderSpielerDetail() {
         </div>
       </div>
       <div class="grid">
-        <div><strong>Adresse</strong><br>${esc(s.adresse) || "—"}</div>
-        <div><strong>Telefon</strong><br>${esc(s.telefon) || "—"}</div>
         <div><strong>E-Mail</strong><br>${esc(s.email) || "—"}</div>
         <div><strong>Social Media</strong><br>${social}</div>
         <div class="wide"><strong>Bemerkungen</strong><br>${esc(s.bemerkungen) || "—"}</div>
       </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>Adressen (${s.adressen.length})</h3>
+        <button class="btn primary small" onclick="showAdresseForm(${s.id})">+ Adresse</button>
+      </div>
+      ${s.adressen.length === 0 ? '<p class="empty">Noch keine Adresse erfasst.</p>' : `
+      <table>
+        <thead><tr><th>Kategorie</th><th>Straße / Hausnr.</th><th>PLZ</th><th>Ort</th><th>Notiz</th><th></th></tr></thead>
+        <tbody>
+          ${s.adressen.map(a => `
+            <tr>
+              <td><span class="tag">${esc(a.kategorie || "—")}</span></td>
+              <td>${esc(a.strasse)}</td>
+              <td>${esc(a.plz)}</td>
+              <td>${esc(a.ort)}</td>
+              <td>${a.notiz ? `<span class="note-icon" title="Notiz öffnen" onclick="showNotiz(${s.id},${a.id})">📝</span>` : "—"}</td>
+              <td>
+                <button class="btn small" onclick="showAdresseForm(${s.id}, ${JSON.stringify(a).replace(/"/g, "&quot;")})">✎</button>
+                <button class="btn small danger" onclick="deleteAdresse(${a.id})">✕</button>
+              </td>
+            </tr>`).join("")}
+        </tbody>
+      </table>`}
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>Telefonnummern (${s.telefonnummern.length})</h3>
+        <button class="btn primary small" onclick="showTelefonForm(${s.id})">+ Telefonnummer</button>
+      </div>
+      ${s.telefon.length === 0 ? '<p class="empty">Noch keine Telefonnummer erfasst.</p>' : `
+      <table>
+        <thead><tr><th>Kategorie</th><th>Nummer</th><th></th></tr></thead>
+        <tbody>
+          ${s.telefonnummern.map(t => `
+            <tr>
+              <td><span class="tag">${esc(t.kategorie || "—")}</span></td>
+              <td>${esc(t.nummer)}</td>
+              <td>
+                <button class="btn small" onclick="showTelefonForm(${s.id}, ${JSON.stringify(t).replace(/"/g, "&quot;")})">✎</button>
+                <button class="btn small danger" onclick="deleteTelefon(${t.id})">✕</button>
+              </td>
+            </tr>`).join("")}
+        </tbody>
+      </table>`}
     </div>
 
     <div class="card">
@@ -176,12 +334,96 @@ function renderSpielerDetail() {
 }
 
 async function deleteSpieler(id) {
-  if (!confirm("Spieler inkl. aller Rackets, Besaitungen und Messungen löschen?")) return;
+  if (!confirm("Spieler inkl. aller Adressen, Telefonnummern, Rackets, Besaitungen und Messungen löschen?")) return;
   try {
     await api("DELETE", `/api/spieler/${id}`);
     cache.spielerDetail = null;
     document.getElementById("main").innerHTML = '<p class="hint">Wähle links einen Spieler aus oder lege einen neuen an.</p>';
     await loadSpieler(document.getElementById("search").value);
+  } catch (e) { alertError(e); }
+}
+
+// ---------- Adressen ----------
+
+async function showAdresseForm(spielerId, adresse) {
+  await loadKategorien();
+  const isEdit = !!adresse;
+  const opts = cache.kategorien.adressen.map(k =>
+    `<option value="${k.id}" ${adresse?.kategorie_id === k.id ? "selected" : ""}>${esc(k.name)}</option>`).join("");
+  openModal(isEdit ? "Adresse bearbeiten" : "Neue Adresse", `
+    <div class="grid">
+      <label>Kategorie<select id="a-kat"><option value="">— keine —</option>${opts}</select></label>
+      <label>Straße / Hausnr.<input id="a-strasse" value="${esc(adresse?.strasse || "")}"></label>
+      <label>PLZ<input id="a-plz" value="${esc(adresse?.plz || "")}"></label>
+      <label>Ort<input id="a-ort" value="${esc(adresse?.ort || "")}"></label>
+      <label class="wide">Notiz<textarea id="a-notiz">${esc(adresse?.notiz || "")}</textarea></label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal()">Abbrechen</button>
+      <button class="btn primary" onclick="saveAdresse(${spielerId}, ${isEdit ? adresse.id : "null"})">Speichern</button>
+    </div>
+  `);
+}
+
+async function saveAdresse(spielerId, id) {
+  const body = {
+    kategorie_id: intOrNull("a-kat"), strasse: str("a-strasse"),
+    plz: str("a-plz"), ort: str("a-ort"), notiz: str("a-notiz")
+  };
+  try {
+    if (id) await api("PUT", `/api/adressen/${id}`, body);
+    else await api("POST", `/api/spieler/${spielerId}/adressen`, body);
+    closeModal();
+    await loadSpieler(document.getElementById("search").value);
+    await openSpieler(spielerId);
+  } catch (e) { alertError(e); }
+}
+
+async function deleteAdresse(id) {
+  if (!confirm("Adresse löschen?")) return;
+  try {
+    await api("DELETE", `/api/adressen/${id}`);
+    await loadSpieler(document.getElementById("search").value);
+    await openSpieler(cache.spielerDetail.id);
+  } catch (e) { alertError(e); }
+}
+
+// ---------- Telefonnummern ----------
+
+async function showTelefonForm(spielerId, telefon) {
+  await loadKategorien();
+  const isEdit = !!telefon;
+  const opts = cache.kategorien.telefon.map(k =>
+    `<option value="${k.id}" ${telefon?.kategorie_id === k.id ? "selected" : ""}>${esc(k.name)}</option>`).join("");
+  openModal(isEdit ? "Telefonnummer bearbeiten" : "Neue Telefonnummer", `
+    <div class="grid">
+      <label>Kategorie<select id="t-kat"><option value="">— keine —</option>${opts}</select></label>
+      <label>Telefonnummer<input id="t-nummer" value="${esc(telefon?.nummer || "")}" placeholder="z. B. 0170 1234567"></label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal()">Abbrechen</button>
+      <button class="btn primary" onclick="saveTelefon(${spielerId}, ${isEdit ? telefon.id : "null"})">Speichern</button>
+    </div>
+  `);
+}
+
+async function saveTelefon(spielerId, id) {
+  const body = { kategorie_id: intOrNull("t-kat"), nummer: str("t-nummer") };
+  try {
+    if (id) await api("PUT", `/api/telefon/${id}`, body);
+    else await api("POST", `/api/spieler/${spielerId}/telefon`, body);
+    closeModal();
+    await loadSpieler(document.getElementById("search").value);
+    await openSpieler(spielerId);
+  } catch (e) { alertError(e); }
+}
+
+async function deleteTelefon(id) {
+  if (!confirm("Telefonnummer löschen?")) return;
+  try {
+    await api("DELETE", `/api/telefon/${id}`);
+    await loadSpieler(document.getElementById("search").value);
+    await openSpieler(cache.spielerDetail.id);
   } catch (e) { alertError(e); }
 }
 
@@ -224,6 +466,7 @@ async function saveRacket(spielerId, racketId) {
     if (racketId) await api("PUT", `/api/rackets/${racketId}`, body);
     else await api("POST", `/api/spieler/${spielerId}/rackets`, body);
     closeModal();
+    await loadSpieler(document.getElementById("search").value);
     await openSpieler(spielerId);
     if (racketId) await openRacket(racketId);
   } catch (e) { alertError(e); }

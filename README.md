@@ -17,8 +17,19 @@ Standard `rackets.db` neben `app.py`).
 
 ## Datenmodell
 
-- **Spieler**: Name, Vorname, Adresse, Telefon, E-Mail, Social Media
+- **Spieler**: Nachname, Vorname, E-Mail, Social Media
   (WhatsApp, Instagram, … als Mehrfachauswahl + Freitext), Bemerkungen.
+- **Adressen** (1..n pro Spieler): Straße/Hausnr., PLZ, Ort, Notiz und eine
+  **Kategorie** (z. B. Privat, Arbeit). **Telefonnummern** (1..n pro Spieler):
+  Nummer + **Kategorie** (z. B. Privat, Arbeit, Mobil). Beide Kategorielisten
+  sind frei erweiterbar und werden auf eigener Maske gepflegt (Button
+  „Kategorien“). In der Spielerliste wird immer die erste Telefonnummer mit
+  Kategorie **Privat** sowie die erste Adresse angezeigt; Klick auf Name bzw.
+  Telefonnummer klappt die weiteren Adressen/Telefonnummern auf; Klick auf das
+  Notiz-Symbol (📝, nur in der ersten Adresszeile) öffnet den gesamten Notiztext
+  in einem Overlay-Fenster. Beim ersten Start werden vorhandene einzeilige
+  Adresse/Telefon-Felder automatisch als Adresse/Telefon mit Kategorie „Privat“
+  migriert.
 - **Racket** (1..n pro Spieler): Bezeichnung, Hersteller, Modell, Seriennummer
   und Hersteller-Spezifikationen als Ausgangsbasis für Tuning:
   statisches Gewicht (g), Balance Point (mm), Länge (mm), Kopfgröße (mm²),
@@ -34,7 +45,9 @@ Standard `rackets.db` neben `app.py`).
   getunt). Das Frontend zeigt automatisch einen Vorher/Nachher-Vergleich
   (Δ der Parameter) zwischen der letzten Messung „Vor Tuning“ und „Nach Tuning“.
 
-Löschen erfolgt kaskadierend (Spieler → Rackets → Besaitungen/Messungen).
+Löschen erfolgt kaskadierend (Spieler → Adressen/Telefonnummern/Rackets →
+Besaitungen/Messungen). Kategorien löschen setzt die Kategorie der
+zugeordneten Einträge auf „keine“ (ON DELETE SET NULL).
 
 ## Dateien
 
@@ -55,6 +68,10 @@ Löschen erfolgt kaskadierend (Spieler → Rackets → Besaitungen/Messungen).
 | PUT/DELETE | `/api/besaitungen/{id}` | Besaitung bearbeiten / löschen |
 | GET/POST | `/api/rackets/{id}/messungen` | Messungen |
 | PUT/DELETE | `/api/messungen/{id}` | Messung bearbeiten / löschen |
+| GET/POST | `/api/kategorien/adressen` · `/api/kategorien/telefon` | Kategorien pflegen |
+| PUT/DELETE | `/api/kategorien/{adressen|telefon}/{id}` | Kategorie bearbeiten / löschen |
+| GET/POST | `/api/spieler/{id}/adressen` · `/api/spieler/{id}/telefon` | Adressen / Telefonnummern |
+| PUT/DELETE | `/api/adressen/{id}` · `/api/telefon/{id}` | Adresse / Telefon bearbeiten / löschen |
 | GET | `/api/stats` | Zählerübersicht |
 
 ## Test
