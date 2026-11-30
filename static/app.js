@@ -300,7 +300,7 @@ function renderSpielerDetail() {
         <h3>Telefonnummern (${s.telefonnummern.length})</h3>
         <button class="btn primary small" onclick="showTelefonForm(${s.id})">+ Telefonnummer</button>
       </div>
-      ${s.telefon.length === 0 ? '<p class="empty">Noch keine Telefonnummer erfasst.</p>' : `
+      ${s.telefonnummern.length === 0 ? '<p class="empty">Noch keine Telefonnummer erfasst.</p>' : `
       <table>
         <thead><tr><th>Kategorie</th><th>Nummer</th><th></th></tr></thead>
         <tbody>
