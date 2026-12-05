@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Racket-Verwaltung</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="btn ghost home-link" title="Zur Startmaske" onclick="showHome()">🏠</button>
+      <h1>🎾 Racket-Verwaltung</h1>
+    </div>
+    <div id="stats" class="stats"></div>
+  </header>
+
+  <div id="home" class="home">
+    <h2>Start</h2>
+    <div class="home-grid">
+      <button class="home-btn" onclick="showStringjobs()">Stringjobs</button>
+      <button class="home-btn primary" onclick="enterApp()">Player</button>
+      <button class="home-btn todo" title="Noch ohne Funktion">Tuning</button>
+      <button class="home-btn" onclick="showBesaitungen()">Besaitungen</button>
+      <button class="home-btn empty" aria-label="frei"></button>
+      <button class="home-btn empty" aria-label="frei"></button>
+    </div>
+    <p class="section-note">„Stringjobs" und „Tuning" folgen. Die drei freien Felder können später belegt werden.</p>
+  </div>
+
+  <div id="listmask" class="listmask hidden">
+    <div class="listmask-head">
+      <h2 id="listmask-titel"></h2>
+      <button class="btn small" onclick="showHome()">← Start</button>
+    </div>
+    <div class="table-scroll" id="listmask-scroll"></div>
+  </div>
+
+  <div class="layout hidden" id="app">
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <h2>Spieler</h2>
+        <div class="head-btns">
+          <button class="btn small" onclick="showKategorien()">Kategorien</button>
+          <button class="btn primary" onclick="showSpielerForm()">+ Neuer Spieler</button>
+        </div>
+      </div>
+      <input id="search" type="search" placeholder="Suchen (Name, E-Mail) …" oninput="loadSpieler(this.value)">
+      <ul id="spieler-liste" class="spieler-liste"></ul>
+    </aside>
+
+    <main id="main" class="main">
+      <p class="hint">Wähle links einen Spieler aus oder lege einen neuen an.</p>
+    </main>
+  </div>
+
+  <div id="modal" class="modal hidden" onclick="if(event.target===this)closeModal()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-titel"></h3>
+        <button class="btn ghost" onclick="closeModal()">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
