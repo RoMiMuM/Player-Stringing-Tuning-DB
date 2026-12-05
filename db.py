@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS racket (
     hersteller TEXT NOT NULL DEFAULT '',
     modell TEXT NOT NULL DEFAULT '',
     seriennummer TEXT NOT NULL DEFAULT '',
+    kennzeichen TEXT NOT NULL DEFAULT '',
     statisches_gewicht_g REAL,
     balance_point_mm REAL,
     laenge_mm REAL,
@@ -71,14 +72,29 @@ CREATE TABLE IF NOT EXISTS besaitung (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     racket_id INTEGER NOT NULL REFERENCES racket(id) ON DELETE CASCADE,
     datum TEXT NOT NULL DEFAULT (date('now')),
+    besaitungsmuster TEXT NOT NULL DEFAULT '',
     hersteller_laengs TEXT NOT NULL DEFAULT '',
+    typ_laengs TEXT NOT NULL DEFAULT '',
     staerke_laengs_mm REAL,
+    farbe_laengs TEXT NOT NULL DEFAULT '',
     hersteller_quer TEXT NOT NULL DEFAULT '',
+    typ_quer TEXT NOT NULL DEFAULT '',
     staerke_quer_mm REAL,
+    farbe_quer TEXT NOT NULL DEFAULT '',
     farbe TEXT NOT NULL DEFAULT '',
     material TEXT NOT NULL DEFAULT '',
     bespannunghaerte TEXT NOT NULL DEFAULT '',
+    dt REAL,
+    rolle_set TEXT NOT NULL DEFAULT '',
+    maschine TEXT NOT NULL DEFAULT '',
+    method TEXT NOT NULL DEFAULT '',
+    ref_tension TEXT NOT NULL DEFAULT '',
+    tension_sheet_date TEXT NOT NULL DEFAULT '',
+    tension_sheet_no TEXT NOT NULL DEFAULT '',
+    additional_services TEXT NOT NULL DEFAULT '',
     bemerkung TEXT NOT NULL DEFAULT '',
+    earnings REAL,
+    earnings_comment TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -106,6 +122,28 @@ CREATE INDEX IF NOT EXISTS idx_adresse_spieler ON adresse(spieler_id);
 CREATE INDEX IF NOT EXISTS idx_telefon_spieler ON telefon(spieler_id);
 """
 
+# Spalten, die per ALTER TABLE nachgezogen werden, falls die DB schon existiert
+EXTRA_COLUMNS = {
+    "racket": {"kennzeichen": "TEXT NOT NULL DEFAULT ''"},
+    "besaitung": {
+        "besaitungsmuster": "TEXT NOT NULL DEFAULT ''",
+        "typ_laengs": "TEXT NOT NULL DEFAULT ''",
+        "farbe_laengs": "TEXT NOT NULL DEFAULT ''",
+        "typ_quer": "TEXT NOT NULL DEFAULT ''",
+        "farbe_quer": "TEXT NOT NULL DEFAULT ''",
+        "dt": "REAL",
+        "rolle_set": "TEXT NOT NULL DEFAULT ''",
+        "maschine": "TEXT NOT NULL DEFAULT ''",
+        "method": "TEXT NOT NULL DEFAULT ''",
+        "ref_tension": "TEXT NOT NULL DEFAULT ''",
+        "tension_sheet_date": "TEXT NOT NULL DEFAULT ''",
+        "tension_sheet_no": "TEXT NOT NULL DEFAULT ''",
+        "additional_services": "TEXT NOT NULL DEFAULT ''",
+        "earnings": "REAL",
+        "earnings_comment": "TEXT NOT NULL DEFAULT ''",
+    },
+}
+
 
 def connect():
     conn = sqlite3.connect(DB_PATH)
@@ -114,9 +152,18 @@ def connect():
     return conn
 
 
+def _ensure_columns(conn, table, columns):
+    existing = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    for col, decl in columns.items():
+        if col not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+
+
 def init():
     with connect() as conn:
         conn.executescript(SCHEMA)
+        for table, columns in EXTRA_COLUMNS.items():
+            _ensure_columns(conn, table, columns)
         conn.execute("INSERT OR IGNORE INTO adresskategorie (name) VALUES ('Privat'), ('Arbeit')")
         conn.execute("INSERT OR IGNORE INTO telefonkategorie (name) VALUES ('Privat'), ('Arbeit'), ('Mobil')")
         for row in conn.execute("SELECT id, adresse, telefon FROM spieler").fetchall():

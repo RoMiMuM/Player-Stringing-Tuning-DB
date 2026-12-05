@@ -143,6 +143,33 @@ def main():
         vor = next(m for m in r["messungen"] if m["phase"] == "vor_tuning")
         check("Parameter als JSON dekodiert", vor["parameter"] == {"Bleigewicht": "noch keins"})
 
+        st, alle = req("GET", "/api/besaitungen")
+        check("Alle Besaitungen mit Spieler/Racket-Kontext", st == 200 and len(alle) == 1
+              and alle[0]["spieler_name"] == "Mustermann" and alle[0]["racket_modell"] == "Astrox 99"
+              and "besaitungsmuster" in alle[0] and "racket_kennzeichen" in alle[0])
+
+        st, b3 = req("POST", f"/api/rackets/{rid}/besaitungen", {
+            "besaitungsmuster": "Hybrid", "hersteller_laengs": "Yonex", "typ_laengs": "BG80",
+            "staerke_laengs_mm": 0.70, "farbe_laengs": "gelb",
+            "hersteller_quer": "Victor", "typ_quer": "VBS-63", "staerke_quer_mm": 0.68, "farbe_quer": "weiß",
+            "bespannunghaerte": "11 kg", "dt": 36.5, "rolle_set": "Set 2", "maschine": "elektronisch",
+            "method": "2-Punkt", "ref_tension": "25 lbs", "tension_sheet_date": "2025-02-01",
+            "tension_sheet_no": "TS-100", "additional_services": "Logo aufziehen",
+            "bemerkung": "c", "earnings": 25.5, "earnings_comment": "bar"})
+        check("Stringjob-Felder anlegen", st == 201 and b3["besaitungsmuster"] == "Hybrid" and b3["dt"] == 36.5
+              and b3["earnings"] == 25.5 and b3["farbe_laengs"] == "gelb" and b3["tension_sheet_no"] == "TS-100")
+        st, alle = req("GET", "/api/besaitungen")
+        check("Alle Besaitungen: 2 Einträge", len(alle) == 2)
+
+        st, r = req("PUT", f"/api/rackets/{rid}", {
+            "bezeichnung": "Turnier-Racket", "hersteller": "Yonex", "modell": "Astrox 99", "seriennummer": "SN-12345",
+            "kennzeichen": "A", "statisches_gewicht_g": 88.0, "balance_point_mm": 310.0, "laenge_mm": 675.0,
+            "kopfgroesse_mm2": 630.0, "griffstaerke": "L3", "schwinggewicht": 95.0,
+            "rahmen_steifigkeit": "stiff", "weitere_spezifikationen": "Flex 3"})
+        check("Racket-Kennzeichen speichern", st == 200 and r["kennzeichen"] == "A")
+        st, alle = req("GET", "/api/besaitungen")
+        check("Liste: Racket-Kennzeichen im Kontext", alle[0]["racket_kennzeichen"] == "A")
+
         st, s = req("PUT", f"/api/spieler/{sid}", {
             "name": "Mustermann", "vorname": "Max", "telefon": "+49 30 9876543",
             "email": "max@example.org", "social_media": ["WhatsApp", "Signal", "Discord"]
@@ -223,6 +250,7 @@ def main():
             html = resp.read().decode()
         check("Frontend wird ausgeliefert", resp.status == 200 and "Racket-Verwaltung" in html)
         check("Startmaske: 6 Buttons, Stringjobs/Player/Tuning", html.count('class="home-btn') == 6 and "Stringjobs" in html and ">Player<" in html and "Tuning" in html)
+        check("List-Maske + Stringjobs/Besaitungen verdrahtet", "listmask" in html and "showStringjobs()" in html and "showBesaitungen()" in html)
         with urllib.request.urlopen(BASE + "/app.js") as resp:
             js = resp.read().decode()
         check("Frontend-JS wird ausgeliefert", resp.status == 200 and "openRacket" in js)

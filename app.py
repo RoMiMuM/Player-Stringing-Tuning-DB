@@ -224,7 +224,7 @@ def delete_spieler(conn, match, query, body):
 # ---------- Rackets ----------
 
 RACKET_FIELDS = (
-    "bezeichnung, hersteller, modell, seriennummer, statisches_gewicht_g, "
+    "bezeichnung, hersteller, modell, seriennummer, kennzeichen, statisches_gewicht_g, "
     "balance_point_mm, laenge_mm, kopfgroesse_mm2, griffstaerke, schwinggewicht, "
     "rahmen_steifigkeit, weitere_spezifikationen"
 )
@@ -236,6 +236,7 @@ def racket_values(body):
         opt_str(body, "hersteller"),
         opt_str(body, "modell"),
         opt_str(body, "seriennummer"),
+        opt_str(body, "kennzeichen"),
         opt_num(body, "statisches_gewicht_g"),
         opt_num(body, "balance_point_mm"),
         opt_num(body, "laenge_mm"),
@@ -280,8 +281,9 @@ def list_rackets(conn, match, query, body):
 def create_racket(conn, match, query, body):
     spieler_id = int(match.group(1))
     get_spieler_by_id(conn, spieler_id)
+    fields = RACKET_FIELDS.split(", ")
     cur = conn.execute(
-        f"INSERT INTO racket (spieler_id, {RACKET_FIELDS}) VALUES (?, {', '.join(['?'] * 12)})",
+        f"INSERT INTO racket (spieler_id, {RACKET_FIELDS}) VALUES (?, {', '.join(['?'] * len(fields))})",
         (spieler_id, *racket_values(body)),
     )
     conn.commit()
@@ -314,8 +316,10 @@ def get_racket(conn, match, query, body):
 # ---------- Besaitungen ----------
 
 BESAITUNG_FIELDS = (
-    "datum, hersteller_laengs, staerke_laengs_mm, hersteller_quer, staerke_quer_mm, "
-    "farbe, material, bespannunghaerte, bemerkung"
+    "datum, besaitungsmuster, hersteller_laengs, typ_laengs, staerke_laengs_mm, farbe_laengs, "
+    "hersteller_quer, typ_quer, staerke_quer_mm, farbe_quer, farbe, material, bespannunghaerte, dt, "
+    "rolle_set, maschine, method, ref_tension, tension_sheet_date, tension_sheet_no, "
+    "additional_services, bemerkung, earnings, earnings_comment"
 )
 
 
@@ -325,14 +329,29 @@ def besaitung_values(body):
         datum = None
     return (
         datum,
+        opt_str(body, "besaitungsmuster"),
         opt_str(body, "hersteller_laengs"),
+        opt_str(body, "typ_laengs"),
         opt_num(body, "staerke_laengs_mm"),
+        opt_str(body, "farbe_laengs"),
         opt_str(body, "hersteller_quer"),
+        opt_str(body, "typ_quer"),
         opt_num(body, "staerke_quer_mm"),
+        opt_str(body, "farbe_quer"),
         opt_str(body, "farbe"),
         opt_str(body, "material"),
         opt_str(body, "bespannunghaerte"),
+        opt_num(body, "dt"),
+        opt_str(body, "rolle_set"),
+        opt_str(body, "maschine"),
+        opt_str(body, "method"),
+        opt_str(body, "ref_tension"),
+        opt_str(body, "tension_sheet_date"),
+        opt_str(body, "tension_sheet_no"),
+        opt_str(body, "additional_services"),
         opt_str(body, "bemerkung"),
+        opt_num(body, "earnings"),
+        opt_str(body, "earnings_comment"),
     )
 
 
@@ -347,9 +366,10 @@ def list_besaitungen(conn, match, query, body):
 def create_besaitung(conn, match, query, body):
     racket_id = int(match.group(1))
     get_racket_by_id(conn, racket_id)
+    fields = BESAITUNG_FIELDS.split(", ")
+    placeholders = ["COALESCE(?, date('now'))"] + ["?"] * (len(fields) - 1)
     cur = conn.execute(
-        f"INSERT INTO besaitung (racket_id, {BESAITUNG_FIELDS}) "
-        f"VALUES (?, COALESCE(?, date('now')), {', '.join(['?'] * 8)})",
+        f"INSERT INTO besaitung (racket_id, {BESAITUNG_FIELDS}) VALUES (?, {', '.join(placeholders)})",
         (racket_id, *besaitung_values(body)),
     )
     conn.commit()
@@ -381,6 +401,20 @@ def delete_besaitung(conn, match, query, body):
     conn.execute("DELETE FROM besaitung WHERE id = ?", (besaitung_id,))
     conn.commit()
     return 200, {"ok": True, "id": besaitung_id}
+
+
+def list_all_besaitungen(conn, match, query, body):
+    rows = conn.execute(
+        """SELECT b.*, r.id AS racket_id_ref, r.bezeichnung AS racket_bezeichnung,
+                  r.hersteller AS racket_hersteller, r.modell AS racket_modell,
+                  r.kennzeichen AS racket_kennzeichen,
+                  s.name AS spieler_name, s.vorname AS spieler_vorname
+           FROM besaitung b
+           JOIN racket r ON r.id = b.racket_id
+           JOIN spieler s ON s.id = r.spieler_id
+           ORDER BY b.datum DESC, b.id DESC"""
+    ).fetchall()
+    return 200, [dict(r) for r in rows]
 
 
 # ---------- Messungen ----------
@@ -691,6 +725,7 @@ ROUTES = [
     ("DELETE", r"^/api/rackets/(\d+)$", delete_racket),
     ("GET", r"^/api/rackets/(\d+)/besaitungen$", list_besaitungen),
     ("POST", r"^/api/rackets/(\d+)/besaitungen$", create_besaitung),
+    ("GET", r"^/api/besaitungen$", list_all_besaitungen),
     ("PUT", r"^/api/besaitungen/(\d+)$", update_besaitung),
     ("DELETE", r"^/api/besaitungen/(\d+)$", delete_besaitung),
     ("GET", r"^/api/rackets/(\d+)/messungen$", list_messungen),

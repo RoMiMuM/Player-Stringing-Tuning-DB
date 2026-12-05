@@ -18,14 +18,22 @@
   <div id="home" class="home">
     <h2>Start</h2>
     <div class="home-grid">
-      <button class="home-btn todo" title="Noch ohne Funktion">Stringjobs</button>
+      <button class="home-btn" onclick="showStringjobs()">Stringjobs</button>
       <button class="home-btn primary" onclick="enterApp()">Player</button>
       <button class="home-btn todo" title="Noch ohne Funktion">Tuning</button>
-      <button class="home-btn empty" aria-label="frei"></button>
+      <button class="home-btn" onclick="showBesaitungen()">Besaitungen</button>
       <button class="home-btn empty" aria-label="frei"></button>
       <button class="home-btn empty" aria-label="frei"></button>
     </div>
     <p class="section-note">„Stringjobs" und „Tuning" folgen. Die drei freien Felder können später belegt werden.</p>
+  </div>
+
+  <div id="listmask" class="listmask hidden">
+    <div class="listmask-head">
+      <h2 id="listmask-titel"></h2>
+      <button class="btn small" onclick="showHome()">← Start</button>
+    </div>
+    <div class="table-scroll" id="listmask-scroll"></div>
   </div>
 
   <div class="layout hidden" id="app">

@@ -49,6 +49,13 @@ Löschen erfolgt kaskadierend (Spieler → Adressen/Telefonnummern/Rackets →
 Besaitungen/Messungen). Kategorien löschen setzt die Kategorie der
 zugeordneten Einträge auf „keine“ (ON DELETE SET NULL).
 
+## Startmaske & Listen (Stringjobs / Besaitungen)
+
+- Die App startet auf einer Startmaske mit 6 großen Buttons: **Stringjobs**, **Player** (bisherige Maske), **Tuning** (Platzhalter), **Besaitungen** + 2 freie Felder.
+- **Stringjobs** und **Besaitungen** öffnen dieselbe Listen-Maske mit allen Besaitungen (inkl. Spieler „Nachname, Vorname" und Racket-Kontext): 27 Spalten (Racket Hersteller/Typ/Kennzeichen/Racket-ID, Besaitungsmuster, Mains/Crosses jeweils Saitenhersteller/Typ/mm/Farbe, Härte, DT, Datum, Rolle/Set, Maschine, Player, Method, Ref. Tension, Tension Sheet Date/No., Additional Services, Comment, Earnings, Earnings Comment).
+- Spaltenköpfe sind **2-zeilig und festgefroren** (sticky, wie Excel „1. Zeile fest“); die Tabelle scrollt **horizontal und vertikal**.
+- Neue Besaitungsfelder werden per `ALTER TABLE` automatisch in bestehende Datenbanken migriert.
+
 ## Dateien
 
 - `app.py` — HTTP-Server, JSON-API (`/api/...`), Auslieferung des Frontends
@@ -64,7 +71,8 @@ zugeordneten Einträge auf „keine“ (ON DELETE SET NULL).
 | GET/PUT/DELETE | `/api/spieler/{id}` | Detail inkl. Rackets / bearbeiten / löschen |
 | GET/POST | `/api/spieler/{id}/rackets` | Rackets des Spielers |
 | GET/PUT/DELETE | `/api/rackets/{id}` | Racket-Detail inkl. Besaitungen + Messungen |
-| GET/POST | `/api/rackets/{id}/besaitungen` | Besaitungen |
+| GET/POST | `/api/rackets/{id}/besaitungen` | Besaitungen des Rackets |
+| GET | `/api/besaitungen` | Alle Besaitungen mit Spieler-/Racket-Kontext (für Listenmaske) |
 | PUT/DELETE | `/api/besaitungen/{id}` | Besaitung bearbeiten / löschen |
 | GET/POST | `/api/rackets/{id}/messungen` | Messungen |
 | PUT/DELETE | `/api/messungen/{id}` | Messung bearbeiten / löschen |

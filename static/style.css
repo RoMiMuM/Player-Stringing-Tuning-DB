@@ -217,3 +217,33 @@ th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: upp
 .home-btn.todo:hover { border-color: var(--border); color: var(--muted); cursor: default; }
 .home-btn.empty { border-style: dashed; background: transparent; cursor: default; }
 .home-btn.empty:hover { border-color: var(--border); }
+
+.listmask { padding: 20px 24px; }
+.listmask-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.listmask-head h2 { margin: 0; }
+.table-scroll {
+  overflow: auto;
+  max-height: calc(100vh - 150px);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+table.list { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+table.list th, table.list td {
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  padding: 7px 10px;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+}
+table.list thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #e8eef5;
+  white-space: pre-line;
+  min-width: 80px;
+  font-size: 12px;
+  line-height: 1.25;
+}

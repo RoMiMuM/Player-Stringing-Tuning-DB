@@ -438,6 +438,7 @@ function showRacketForm(spielerId, racket) {
       <label>Hersteller<input id="r-hersteller" value="${esc(racket?.hersteller || "")}" placeholder="z. B. Yonex"></label>
       <label>Modell<input id="r-modell" value="${esc(racket?.modell || "")}" placeholder="z. B. Astrox 99"></label>
       <label>Seriennummer<input id="r-seriennummer" value="${esc(racket?.seriennummer || "")}"></label>
+      <label>Kennzeichen<input id="r-kennzeichen" value="${esc(racket?.kennzeichen || "")}" placeholder="z. B. Turnier A"></label>
       <label>Statisches Gewicht (g)<input id="r-gewicht" type="number" step="0.1" value="${racket?.statisches_gewicht_g ?? ""}"></label>
       <label>Balance Point (mm)<input id="r-balance" type="number" step="0.1" value="${racket?.balance_point_mm ?? ""}"></label>
       <label>Länge (mm)<input id="r-laenge" type="number" step="0.1" value="${racket?.laenge_mm ?? ""}"></label>
@@ -457,7 +458,7 @@ function showRacketForm(spielerId, racket) {
 async function saveRacket(spielerId, racketId) {
   const body = {
     bezeichnung: str("r-bezeichnung"), hersteller: str("r-hersteller"), modell: str("r-modell"),
-    seriennummer: str("r-seriennummer"), statisches_gewicht_g: num("r-gewicht"),
+    seriennummer: str("r-seriennummer"), kennzeichen: str("r-kennzeichen"), statisches_gewicht_g: num("r-gewicht"),
     balance_point_mm: num("r-balance"), laenge_mm: num("r-laenge"), kopfgroesse_mm2: num("r-kopf"),
     griffstaerke: str("r-griff"), schwinggewicht: num("r-schwung"),
     rahmen_steifigkeit: str("r-steifigkeit"), weitere_spezifikationen: str("r-weitere")
@@ -495,6 +496,7 @@ function renderRacketDetail() {
       <div class="grid">
         <div><strong>Hersteller / Modell</strong><br>${esc(r.hersteller)} ${esc(r.modell)}</div>
         <div><strong>Seriennummer</strong><br>${esc(r.seriennummer) || "—"}</div>
+        <div><strong>Kennzeichen</strong><br>${esc(r.kennzeichen) || "—"}</div>
         <div><strong>Statisches Gewicht</strong><br>${fmt(r.statisches_gewicht_g, " g")}</div>
         <div><strong>Balance Point</strong><br>${fmt(r.balance_point_mm, " mm")}</div>
         <div><strong>Länge</strong><br>${fmt(r.laenge_mm, " mm")}</div>
@@ -514,18 +516,18 @@ function renderRacketDetail() {
       ${r.besaitungen.length === 0 ? '<p class="empty">Noch keine Besaitung erfasst.</p>' : `
       <table>
         <thead><tr>
-          <th>Datum</th><th>Längssaite</th><th>Stärke</th><th>Quersaite</th><th>Stärke</th>
+          <th>Datum</th><th>Mains</th><th>mm</th><th>Crosses</th><th>mm</th>
           <th>Farbe</th><th>Material</th><th>Härte</th><th></th>
         </tr></thead>
         <tbody>
           ${r.besaitungen.map(b => `
             <tr>
               <td>${esc(b.datum)}</td>
-              <td>${esc(b.hersteller_laengs) || "—"}</td>
+              <td>${esc([b.hersteller_laengs, b.typ_laengs].filter(Boolean).join(" ") || "—")}</td>
               <td>${fmt(b.staerke_laengs_mm, " mm")}</td>
-              <td>${esc(b.hersteller_quer) || (b.hersteller_laengs ? "wie längs" : "—")}</td>
+              <td>${esc([b.hersteller_quer, b.typ_quer].filter(Boolean).join(" ") || (b.hersteller_laengs ? "wie Mains" : "—"))}</td>
               <td>${fmt(b.staerke_quer_mm, " mm")}</td>
-              <td>${esc(b.farbe) || "—"}</td>
+              <td>${esc(b.farbe_laengs || b.farbe || "—")}</td>
               <td>${esc(b.material) || "—"}</td>
               <td>${esc(b.bespannunghaerte) || "—"}</td>
               <td>
@@ -624,17 +626,40 @@ async function deleteRacket(id) {
 
 function showBesaitungForm(racketId, besaitung) {
   const isEdit = !!besaitung;
-  openModal(isEdit ? "Besaitung bearbeiten" : "Neue Besaitung", `
+  const b = besaitung || {};
+  openModal(isEdit ? "Besaitung / Stringjob bearbeiten" : "Neue Besaitung / Stringjob", `
     <div class="grid">
-      <label>Datum<input id="b-datum" type="date" value="${esc((besaitung?.datum || "").slice(0, 10))}"></label>
-      <label>Saitenhersteller Längssaite<input id="b-hl" value="${esc(besaitung?.hersteller_laengs || "")}" placeholder="z. B. Yonex BG80"></label>
-      <label>Saitenstärke Längs (mm)<input id="b-sl" type="number" step="0.01" value="${besaitung?.staerke_laengs_mm ?? ""}"></label>
-      <label>Saitenhersteller Quersaite<input id="b-hq" value="${esc(besaitung?.hersteller_quer || "")}" placeholder="leer = wie Längssaite"></label>
-      <label>Saitenstärke Quer (mm)<input id="b-sq" type="number" step="0.01" value="${besaitung?.staerke_quer_mm ?? ""}"></label>
-      <label>Farbe<input id="b-farbe" value="${esc(besaitung?.farbe || "")}" placeholder="z. B. gelb"></label>
-      <label>Material<input id="b-material" value="${esc(besaitung?.material || "")}" placeholder="z. B. Nylon, Multifilament"></label>
-      <label>Bespannungshärte<input id="b-haerte" value="${esc(besaitung?.bespannunghaerte || "")}" placeholder="z. B. 11 kg / 25 lbs"></label>
-      <label class="wide">Bemerkung<textarea id="b-bemerkung">${esc(besaitung?.bemerkung || "")}</textarea></label>
+      <label>Datum<input id="b-datum" type="date" value="${esc((b.datum || "").slice(0, 10))}"></label>
+      <label>Besaitungsmuster<input id="b-muster" value="${esc(b.besaitungsmuster || "")}" placeholder="z. B. Hybrid, Vollbespannung"></label>
+      <label>Härte<input id="b-haerte" value="${esc(b.bespannunghaerte || "")}" placeholder="z. B. 11 kg / 25 lbs"></label>
+      <label>DT<input id="b-dt" type="number" step="0.1" value="${b.dt ?? ""}"></label>
+      <label>Rolle/Set<input id="b-rolle" value="${esc(b.rolle_set || "")}"></label>
+      <label>Maschine<input id="b-maschine" value="${esc(b.maschine || "")}"></label>
+      <label>Method<input id="b-method" value="${esc(b.method || "")}" placeholder="z. B. 2-Punkt, 4-Punkt"></label>
+      <label>Ref. Tension<input id="b-reftension" value="${esc(b.ref_tension || "")}" placeholder="z. B. 25 lbs"></label>
+      <label>Tension Sheet Date<input id="b-tsdate" type="date" value="${esc((b.tension_sheet_date || "").slice(0, 10))}"></label>
+      <label>Tension Sheet No.<input id="b-tsno" value="${esc(b.tension_sheet_no || "")}"></label>
+      <label>Material<input id="b-material" value="${esc(b.material || "")}" placeholder="z. B. Nylon, Multifilament"></label>
+      <label>Earnings<input id="b-earnings" type="number" step="0.01" value="${b.earnings ?? ""}"></label>
+    </div>
+    <h4 style="margin:10px 0 6px">Mains (Längssaite)</h4>
+    <div class="grid">
+      <label>Saitenhersteller<input id="b-hl" value="${esc(b.hersteller_laengs || "")}" placeholder="z. B. Yonex"></label>
+      <label>Typ<input id="b-tl" value="${esc(b.typ_laengs || "")}" placeholder="z. B. BG80"></label>
+      <label>mm/Gauge<input id="b-sl" type="number" step="0.01" value="${b.staerke_laengs_mm ?? ""}"></label>
+      <label>Farbe<input id="b-fl" value="${esc(b.farbe_laengs || "")}" placeholder="z. B. gelb"></label>
+    </div>
+    <h4 style="margin:10px 0 6px">Crosses (Quersaite)</h4>
+    <div class="grid">
+      <label>Saitenhersteller<input id="b-hq" value="${esc(b.hersteller_quer || "")}" placeholder="leer = wie Mains"></label>
+      <label>Typ<input id="b-tq" value="${esc(b.typ_quer || "")}"></label>
+      <label>mm/Gauge<input id="b-sq" type="number" step="0.01" value="${b.staerke_quer_mm ?? ""}"></label>
+      <label>Farbe<input id="b-fq" value="${esc(b.farbe_quer || "")}"></label>
+    </div>
+    <div class="grid">
+      <label class="wide">Additional Services<textarea id="b-addserv">${esc(b.additional_services || "")}</textarea></label>
+      <label class="wide">Comment<textarea id="b-bemerkung">${esc(b.bemerkung || "")}</textarea></label>
+      <label class="wide">Earnings Comment<textarea id="b-earncomment">${esc(b.earnings_comment || "")}</textarea></label>
     </div>
     <div class="modal-actions">
       <button class="btn" onclick="closeModal()">Abbrechen</button>
@@ -644,10 +669,16 @@ function showBesaitungForm(racketId, besaitung) {
 }
 
 async function saveBesaitung(racketId, id) {
+  const farbeLaengs = str("b-fl");
   const body = {
-    datum: str("b-datum"), hersteller_laengs: str("b-hl"), staerke_laengs_mm: num("b-sl"),
-    hersteller_quer: str("b-hq"), staerke_quer_mm: num("b-sq"), farbe: str("b-farbe"),
-    material: str("b-material"), bespannunghaerte: str("b-haerte"), bemerkung: str("b-bemerkung")
+    datum: str("b-datum"), besaitungsmuster: str("b-muster"),
+    hersteller_laengs: str("b-hl"), typ_laengs: str("b-tl"), staerke_laengs_mm: num("b-sl"), farbe_laengs: farbeLaengs,
+    hersteller_quer: str("b-hq"), typ_quer: str("b-tq"), staerke_quer_mm: num("b-sq"), farbe_quer: str("b-fq"),
+    farbe: farbeLaengs, material: str("b-material"), bespannunghaerte: str("b-haerte"), dt: num("b-dt"),
+    rolle_set: str("b-rolle"), maschine: str("b-maschine"), method: str("b-method"), ref_tension: str("b-reftension"),
+    tension_sheet_date: str("b-tsdate"), tension_sheet_no: str("b-tsno"),
+    additional_services: str("b-addserv"), bemerkung: str("b-bemerkung"),
+    earnings: num("b-earnings"), earnings_comment: str("b-earncomment")
   };
   try {
     if (id) await api("PUT", `/api/besaitungen/${id}`, body);
@@ -765,14 +796,87 @@ function closeModal() {
   document.getElementById("modal").classList.add("hidden");
 }
 
+// ---------- Listen-Maske (Stringjobs / Besaitungen) ----------
+
+const LIST_COLUMNS_BESAITUNG = [
+  { key: "racket_hersteller", label: "Racket\nHersteller" },
+  { key: "racket_modell", label: "Typ" },
+  { key: "besaitungsmuster", label: "Besaitungs-\nmuster" },
+  { key: "hersteller_laengs", label: "Saitenhersteller\nMains" },
+  { key: "typ_laengs", label: "Typ\nMains" },
+  { key: "staerke_laengs_mm", label: "mm/Gauge\nMains" },
+  { key: "farbe_laengs", label: "Farbe\nMains" },
+  { key: "hersteller_quer", label: "Saitenhersteller\nCrosses" },
+  { key: "typ_quer", label: "Typ\nCrosses" },
+  { key: "staerke_quer_mm", label: "mm/Gauge\nCrosses" },
+  { key: "farbe_quer", label: "Farbe\nCrosses" },
+  { key: "bespannunghaerte", label: "Härte" },
+  { key: "dt", label: "DT" },
+  { key: "datum", label: "Datum" },
+  { key: "rolle_set", label: "Rolle/Set" },
+  { key: "maschine", label: "Maschine" },
+  { key: "spieler", label: "Player" },
+  { key: "method", label: "Method" },
+  { key: "ref_tension", label: "Ref.\nTension" },
+  { key: "tension_sheet_date", label: "Tension Sheet\nDate" },
+  { key: "tension_sheet_no", label: "Tension Sheet\nNo." },
+  { key: "racket_id", label: "Racket-ID" },
+  { key: "racket_kennzeichen", label: "Racket\nKennzeichen" },
+  { key: "additional_services", label: "Additional\nServices" },
+  { key: "bemerkung", label: "Comment" },
+  { key: "earnings", label: "Earnings" },
+  { key: "earnings_comment", label: "Earnings\nComment" }
+];
+
+async function showListMask(titel, columns, path) {
+  document.getElementById("home").classList.add("hidden");
+  document.getElementById("app").classList.add("hidden");
+  const mask = document.getElementById("listmask");
+  mask.classList.remove("hidden");
+  document.getElementById("listmask-titel").textContent = titel;
+  const scroll = document.getElementById("listmask-scroll");
+  scroll.innerHTML = '<p class="empty">lädt …</p>';
+  let rows;
+  try {
+    rows = await api("GET", path);
+  } catch (e) {
+    scroll.innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+    return;
+  }
+  if (!rows.length) {
+    scroll.innerHTML = '<p class="empty">Keine Einträge vorhanden.</p>';
+    return;
+  }
+  const head = columns.map(c => `<th>${esc(c.label)}</th>`).join("");
+  const body = rows.map(r => `<tr>${columns.map(c => {
+    let v;
+    if (c.key === "spieler") v = `${r.spieler_name || ""}, ${r.spieler_vorname || ""}`.replace(/^, |, $/g, "").trim();
+    else if (c.key === "racket_id") v = r.racket_id_ref ?? r.racket_id;
+    else v = r[c.key];
+    if (v === null || v === undefined || v === "") v = "—";
+    return `<td>${esc(v)}</td>`;
+  }).join("")}</tr>`).join("");
+  scroll.innerHTML = `<table class="list"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+function showStringjobs() {
+  return showListMask("Stringjobs", LIST_COLUMNS_BESAITUNG, "/api/besaitungen");
+}
+
+function showBesaitungen() {
+  return showListMask("Besaitungen", LIST_COLUMNS_BESAITUNG, "/api/besaitungen");
+}
+
 function showHome() {
   document.getElementById("home").classList.remove("hidden");
   document.getElementById("app").classList.add("hidden");
+  document.getElementById("listmask").classList.add("hidden");
   cache.spielerDetail = null;
 }
 
 function enterApp() {
   document.getElementById("home").classList.add("hidden");
+  document.getElementById("listmask").classList.add("hidden");
   document.getElementById("app").classList.remove("hidden");
   loadSpieler(document.getElementById("search").value);
 }
