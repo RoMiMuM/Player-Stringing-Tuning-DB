@@ -765,4 +765,16 @@ function closeModal() {
   document.getElementById("modal").classList.add("hidden");
 }
 
-loadSpieler();
+function showHome() {
+  document.getElementById("home").classList.remove("hidden");
+  document.getElementById("app").classList.add("hidden");
+  cache.spielerDetail = null;
+}
+
+function enterApp() {
+  document.getElementById("home").classList.add("hidden");
+  document.getElementById("app").classList.remove("hidden");
+  loadSpieler(document.getElementById("search").value);
+}
+
+showHome();

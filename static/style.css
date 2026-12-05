@@ -192,3 +192,28 @@ th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: upp
 .note-icon { cursor: pointer; }
 .kat-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
 .kat-row input { flex: 1; padding: 6px 9px; border: 1px solid var(--border); border-radius: 7px; font-size: 14px; font-family: inherit; color: var(--text); }
+
+.topbar-left { display: flex; align-items: center; gap: 10px; }
+.home-link { color: #fff; font-size: 18px; }
+
+.home { padding: 30px; }
+.home h2 { margin-top: 0; }
+.home-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; max-width: 960px; }
+.home-btn {
+  height: 130px;
+  font-size: 22px;
+  font-weight: 600;
+  border-radius: 14px;
+  border: 2px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+  font-family: inherit;
+}
+.home-btn:hover { border-color: var(--accent); color: var(--accent-dark); }
+.home-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.home-btn.primary:hover { background: var(--accent-dark); color: #fff; }
+.home-btn.todo { background: #f7f9fa; color: var(--muted); }
+.home-btn.todo:hover { border-color: var(--border); color: var(--muted); cursor: default; }
+.home-btn.empty { border-style: dashed; background: transparent; cursor: default; }
+.home-btn.empty:hover { border-color: var(--border); }

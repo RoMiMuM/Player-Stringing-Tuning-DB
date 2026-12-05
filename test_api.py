@@ -222,6 +222,7 @@ def main():
         with urllib.request.urlopen(BASE + "/") as resp:
             html = resp.read().decode()
         check("Frontend wird ausgeliefert", resp.status == 200 and "Racket-Verwaltung" in html)
+        check("Startmaske: 6 Buttons, Stringjobs/Player/Tuning", html.count('class="home-btn') == 6 and "Stringjobs" in html and ">Player<" in html and "Tuning" in html)
         with urllib.request.urlopen(BASE + "/app.js") as resp:
             js = resp.read().decode()
         check("Frontend-JS wird ausgeliefert", resp.status == 200 and "openRacket" in js)
